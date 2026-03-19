@@ -1,0 +1,6 @@
+POST http://localhost:4004/odata/v4/llm/generateQuery
+Content-Type: application/json
+
+{
+  "question": "get the total count"
+}

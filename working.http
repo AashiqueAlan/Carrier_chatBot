@@ -1,0 +1,215 @@
+# const cds = require('@sap/cds');
+# const axios = require("axios");
+# const { SELECT } = cds.ql;
+
+# module.exports = cds.service.impl(async function () {
+
+#     // Connect external OData
+#     const extSrv = await cds.connect.to("ZINSPECTION_APP_SRV");
+#     const { DefectCode } = this.entities;
+
+
+
+
+#     // Proxy READ to backend
+#     this.on("READ", DefectCode, (req) => {
+#         return extSrv.run(req.query);
+#     });
+
+
+
+#     this.on("generateQuery", async (req) => {
+#         try {
+#             const question = req.data.question;
+#             if (!question) return [];
+
+#             // Hardcoded date range
+#             const start = "2025-11-07T00:00:00";
+#             const end = "2025-11-30T00:00:00";
+
+#             // Call LLM
+#             const llmResponse = await axios.post(
+#                 "https://chanell-hyperopic-shirly.ngrok-free.dev/api/generate",
+#                 {
+#                     model: "mistral",
+#                     system: "You are an inspection analytics assistant.\n\nYour job is to classify the user's request and respond ONLY with valid JSON.\n\nIf the user is asking about inspection metrics, respond EXACTLY in this format:\n{\n  \"type\": \"metric_query\",\n  \"fields\": [\"field1\", \"field2\"]\n}\n\nIf the user is NOT asking about inspection metrics, respond EXACTLY in this format:\n{\n  \"type\": \"chat\",\n  \"message\": \"your plain text response here\"\n}\n\nValid metric fields:\nTotalInspections\nAcceptedCount\nRejectedCount\nRejectionRate\nPrevRejectionRate\nRejectionRateDelta\n\nRules:\n- Use ONLY the valid metric field names listed above.\n- Do NOT invent new fields.\n- Do NOT include explanations outside the JSON.\n- Do NOT mix formats.\n- Always return valid JSON.", // keep your system string
+#                     prompt: question,
+#                     stream: false,
+#                     options: { temperature: 10 }
+#                 },
+#                 {
+#                     headers: {
+#                         "Content-Type": "application/json",
+#                         "ngrok-skip-browser-warning": "true"
+#                     }
+#                 }
+#             );
+#             // console.log(llmResponse.data.response)
+#             const raw = llmResponse.data.response.trim();
+#             console.log("LLM RAW:", raw);
+
+#             // Direct parse 
+#             const parsed = JSON.parse(raw);
+
+#             // If chat it will return chat message only
+#             if (parsed.type !== "metric_query") {
+#                 return {
+#                     type: "chat",
+#                     message: parsed.message
+#                 };
+#             }
+
+#             // Safety whitelist
+#             const ALLOWED_FIELDS = [
+#                 "AcceptedCount",
+#                 "RejectedCount",
+#                 "TotalInspections",
+#                 "RejectionRate",
+#                 "PrevRejectionRate",
+#                 "RejectionRateDelta"
+#             ];
+
+#             const safeFields = (parsed.fields || [])
+#                 .filter(f => {
+#                     console.log(ALLOWED_FIELDS.includes(f));
+#                     return ALLOWED_FIELDS.includes(f)
+#                 });
+
+#             if (!safeFields.length) {
+#                 return {
+#                     type: "chat",
+#                     message: "No valid inspection metrics detected."
+#                 };
+#             }
+
+#             console.log("SAFE FIELDS:", safeFields);
+
+#             // Build OData query via CDS
+#             const result = await extSrv.run(
+#                 SELECT.from(extSrv.entities.InspectionSummarySet)
+#                     .columns(safeFields)
+#                     .where({
+#                         StartDate: start,
+#                         EndDate: end
+#                     })
+#             );
+
+#             return {
+#                 type: "metric_query",
+#                 data: result
+#             };
+
+#         } catch (error) {
+#             console.error("ERROR >>>", error);
+#             return {
+#                 type: "chat",
+#                 message: "Something went wrong while processing your request."
+#             };
+#         }
+#     });
+
+
+#     // LLM Action
+#     this.on("generateQuerydemo", async (req) => {
+
+#         try {
+
+#             const response = await axios.post(
+#                 "https://chanell-hyperopic-shirly.ngrok-free.dev/api/generate",
+#                 {
+#                     model: "tinyllama",
+#                     prompt: req.data.question,
+#                     stream: false
+#                 },
+#                 {
+#                     headers: {
+#                         "User-Agent": "Mozilla/5.0",
+#                         "ngrok-skip-browser-warning": "true",
+#                         "Content-Type": "application/json"
+#                     }
+#                 }
+#             );
+
+#             // Return only model response text
+#             return response.data.response;
+
+#         } catch (error) {
+
+#             console.error("LLM Error:", error.response?.data || error.message);
+
+#             return "LLM call failed";
+#         }
+#     });
+
+# });
+// const llmResponse = await axios.post(
+//     "https://chanell-hyperopic-shirly.ngrok-free.dev/api/generate",
+//     {
+//         model: "tinyllama",
+//         prompt: `
+//                     You are a JSON API.
+
+//                     Rules:
+//                     - Output MUST be valid JSON.
+//                     - Do NOT explain.
+//                     - Do NOT add text.
+//                     - Do NOT add code blocks.
+//                     - Do NOT add examples.
+//                     - Only output a JSON object.
+//                     - If dates are found, convert them to YYYY-MM-DD format.
+
+//                     Expected format:
+
+//                     {
+//                     "entity": "InspectionSummarySet",
+//                     "StartDate": "YYYY-MM-DD",
+//                     "EndDate": "YYYY-MM-DD"
+//                     }
+
+//                     If the question is unrelated, return:
+//                     {
+//                     "error": "unsupported"
+//                     }
+
+//                     User question: ${req.data.question}
+//                     `,
+//         temperature: 0,
+//         stream: false
+//     },
+//     {
+//         headers: {
+//             "Content-Type": "application/json"
+//         }
+//     }
+// );
+
+// console.log(llmResponse.data.response);
+// const parsed = JSON.parse(llmResponse.data.response);
+
+// if (parsed.entity !== "InspectionSummarySet") {
+//     return "Unsupported query type";
+// }
+
+// const start = parsed.StartDate + "T00:00:00";
+// const end = parsed.EndDate + "T00:00:00";
+
+// const result = await extSrv.run(
+//     SELECT.from("InspectionSummarySet").where({
+//         StartDate: start,
+//         EndDate: end
+//     })
+// );
+
+
+==========================================================================
+
+{
+  "model": "mistral",
+  "system":  "You are an inspection analytics assistant.\n\nIf the user asks about inspection metrics, respond EXACTLY in this format:\n\nMETRIC_QUERY: <comma-separated field names>\n\nUse only these valid field names:\nTotalInspections, AcceptedCount, RejectedCount, RejectionRate, PrevRejectionRate, RejectionRateDelta.\n\nIf the user is NOT asking about inspection metrics, respond normally in plain text.\n\nNever include the text \"METRIC_QUERY\" in chat responses.\nNever mix both formats.",
+  "prompt": "i need to see the delta and rejetced count and accepeted? ",
+  "stream": false,
+  "options": {
+    "temperature": 0
+  }
+}
+============================================================================

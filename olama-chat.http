@@ -1,0 +1,14 @@
+POST https://chanell-hyperopic-shirly.ngrok-free.dev/api/chat
+Content-Type: application/json
+ngrok-skip-browser-warning: true
+
+{
+  "model": "tinyllama",
+  "messages": [
+    {
+      "role": "user",
+      "content": "hi hello in one line"
+    }
+  ],
+  "stream": false
+}

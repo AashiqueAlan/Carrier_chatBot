@@ -1,0 +1,24 @@
+POST http://localhost:4004/odata/v4/llm2/generateQuery
+Content-Type: application/json
+
+{
+  "question": "give me total inspection count and accepted and rejected count for NOV 19 2025"
+}
+
+# POST http://localhost:4004/odata/v4/llm/testGroq
+# Content-Type: application/json
+
+# {
+#   "question": "hi"
+# }
+
+      # "AcceptedCount",
+      #           "RejectedCount",
+      #           "TotalInspections",
+      #           "RejectionRate",
+      #           "PrevRejectionRate",
+      #           "RejectionRateDelta",
+      #           "StartDate",
+      #           "EndDate",
+      #           "TopRejectedReason",
+      #           "TopRejectedCarrierLine"

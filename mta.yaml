@@ -1,0 +1,102 @@
+_schema-version: 3.3.0
+ID: Carrier_chatBot
+description: A simple CAP project.
+version: 1.0.0
+modules:
+- name: Carrier_chatBot-srv
+  type: nodejs
+  path: gen/srv
+  requires:
+  - name: Carrier_chatBot-auth
+  - name: Carrier_chatBot-connectivity
+  - name: Carrier_chatBot-destination
+  provides:
+  - name: srv-api
+    properties:
+      srv-url: ${default-url}
+  parameters:
+    buildpack: nodejs_buildpack
+    instances: 1
+  build-parameters:
+    builder: npm-ci
+- name: Carrier_chatBot-app-deployer
+  type: com.sap.application.content
+  path: gen
+  requires:
+  - name: Carrier_chatBot-auth
+  - name: srv-api
+  - name: Carrier_chatBot-html5-repo-host
+    parameters:
+      config:
+        HTML5Runtime_enabled: true
+      content-target: true
+  build-parameters:
+    build-result: app/
+    requires: null
+- name: Carrier_chatBot-destination-content
+  type: com.sap.application.content
+  requires:
+  - name: Carrier_chatBot-destination
+    parameters:
+      content-target: true
+  - name: Carrier_chatBot-html5-repo-host
+    parameters:
+      service-key:
+        name: Carrier_chatBot-html5-repo-host-key
+  - name: Carrier_chatBot-auth
+    parameters:
+      service-key:
+        name: Carrier_chatBot-auth-key
+  parameters:
+    content:
+      instance:
+        destinations:
+        - Name: chatbot_approuter_Carrier_chatBot_html5_repo_host
+          ServiceKeyName: Carrier_chatBot-html5-repo-host-key
+          sap.cloud.service: chatbot_approuter
+        - Authentication: OAuth2UserTokenExchange
+          Name: chatbot_approuter_Carrier_chatBot_auth
+          ServiceInstanceName: Carrier_chatBot-auth
+          ServiceKeyName: Carrier_chatBot-auth-key
+          sap.cloud.service: chatbot_approuter
+        existing_destinations_policy: ignore
+  build-parameters:
+    no-source: true
+resources:
+- name: Carrier_chatBot-auth
+  type: org.cloudfoundry.managed-service
+  parameters:
+    config:
+      oauth2-configuration:
+        credential-types:
+        - binding-secret
+        - x509
+      tenant-mode: dedicated
+      xsappname: Carrier_chatBot-${org}-${space}
+    path: ./xs-security.json
+    service: xsuaa
+    service-plan: application
+- name: Carrier_chatBot-connectivity
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: connectivity
+    service-plan: lite
+- name: Carrier_chatBot-destination
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: destination
+    service-plan: lite
+- name: Carrier_chatBot-html5-repo-host
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: html5-apps-repo
+    service-plan: app-host
+parameters:
+  deploy_mode: html5-repo
+  enable-parallel-deployments: true
+build-parameters:
+  before-all:
+  - builder: custom
+    commands:
+    - npm ci
+    - npx cds build --production
